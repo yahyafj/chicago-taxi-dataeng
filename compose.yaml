@@ -1,0 +1,144 @@
+services:
+  rustfs-permissions:
+    image: alpine:3.24
+    network_mode: none
+    volumes:
+      - rustfs-data:/data
+    command: sh -ec 'chown -R 10001:10001 /data'
+    restart: "no"
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7-glibc@sha256:a5d5067b6461a2b027df02984cd939947b154ad58ca3e05d5f141193c81a53de
+    depends_on:
+      rustfs-permissions:
+        condition: service_completed_successfully
+    command: ["/data"]
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-chicagotaxi}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-chicago-taxi-local-secret}
+      RUSTFS_OBS_LOGGER_LEVEL: info
+    volumes:
+      - rustfs-data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  lake-init:
+    build: .
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment: &lake-environment
+      LAKE_BUCKET: ${LAKE_BUCKET:-chicago-taxi-lake}
+      S3_ENDPOINT_URL: http://rustfs:9000
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-chicagotaxi}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-chicago-taxi-local-secret}
+      STATE_ROOT: /opt/airflow/state
+      PYTHONPATH: /opt/airflow/src
+    volumes:
+      - ./src:/opt/airflow/src
+    command: python -m chicago_taxi.lake_admin init
+    restart: "no"
+
+  airflow-init:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      lake-init:
+        condition: service_completed_successfully
+    environment: &airflow-environment
+      <<: *lake-environment
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
+      AIRFLOW__LOGGING__BASE_LOG_FOLDER: /opt/airflow/logs
+      START_DATE: ${START_DATE:-2023-06-01}
+      END_DATE: ${END_DATE:-2023-06-02}
+      PAGE_SIZE: ${PAGE_SIZE:-5000}
+      MAX_ROWS: ${MAX_ROWS:-10000}
+      SODA_ENDPOINT: ${SODA_ENDPOINT:-https://data.cityofchicago.org/resource/wrvz-psew.json}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-30}
+      MAX_REJECT_RATE: ${MAX_REJECT_RATE:-0.05}
+      PYTHONPATH: /opt/airflow/src
+    volumes: &airflow-volumes
+      - ./dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ./logs:/opt/airflow/logs
+      - ./state:/opt/airflow/state
+    command: >
+      bash -c "airflow db migrate &&
+      (airflow users create --username admin --password admin --firstname Local --lastname User --role Admin --email admin@example.com || true)"
+    restart: "no"
+
+  airflow-webserver:
+    build: .
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment: *airflow-environment
+    volumes: *airflow-volumes
+    ports:
+      - "8080:8080"
+    command: webserver
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  airflow-scheduler:
+    build: .
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment: *airflow-environment
+    volumes: *airflow-volumes
+    command: scheduler
+
+  jupyter:
+    build: .
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment: *airflow-environment
+    volumes:
+      - ./notebooks:/opt/airflow/notebooks
+      - ./src:/opt/airflow/src
+      - ./state:/opt/airflow/state
+    ports:
+      - "127.0.0.1:8888:8888"
+    command: >
+      bash -c "jupyter lab --ip=0.0.0.0 --port=8888 --no-browser
+      --ServerApp.root_dir=/opt/airflow/notebooks
+      --ServerApp.token=${JUPYTER_TOKEN:-taxi-eda-local}"
+
+volumes:
+  rustfs-data:
+  postgres-data:
