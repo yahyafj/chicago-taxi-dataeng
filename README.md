@@ -135,7 +135,6 @@ La fenêtre de démonstration est `[2023-06-01, 2023-06-02)`. L’extraction est
 - `tests/` : tests unitaires des règles et opérations principales.
 
 ## Avec plus de temps
-## Avec plus de temps
 
 Plusieurs évolutions permettraient d'industrialiser davantage cette solution :
 
