@@ -135,5 +135,12 @@ La fenêtre de démonstration est `[2023-06-01, 2023-06-02)`. L’extraction est
 - `tests/` : tests unitaires des règles et opérations principales.
 
 ## Avec plus de temps
+## Avec plus de temps
 
-J’augmenterais la couverture temporelle et le volume après mesure des ressources disponibles, puis j’ajouterais des tests d’intégration automatisés sur des données représentatives. Je compléterais les zones de prise en charge avec une table de référence métier, formaliserais la gestion des fuseaux horaires, et ajouterais le suivi de fraîcheur, de coûts et de dérive des données. Pour un déploiement partagé, je remplacerais le stockage local par un service objet managé et externaliserais les secrets.
+Plusieurs évolutions permettraient d'industrialiser davantage cette solution :
+
+- **Idempotence :** renforcer et formaliser les mécanismes permettant de rejouer un même traitement sans générer de doublons ni altérer les données déjà publiées, notamment lors des réexécutions après incident.
+- **Montée en charge :** augmenter progressivement la couverture temporelle et les volumes traités.
+- **Tests automatisés :** renforcer la couverture avec des tests d'intégration sur des jeux de données représentatifs, notamment pour valider la cohérence entre les différentes couches.
+- **Enrichissement métier :** compléter la couverture géographique à l'aide d'une table de référence permettant de mieux prendre en charge les zones et les identifiants géographiques.
+- **Gestion temporelle :** formaliser les règles de gestion des fuseaux horaires afin de garantir la cohérence des analyses temporelles.
