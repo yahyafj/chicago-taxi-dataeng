@@ -26,7 +26,7 @@ Les fichiers de données sont stockés dans le bucket `chicago-taxi-lake`. Le do
 
 ## Prérequis
 
-- Docker Desktop ou Docker Engine avec Docker Compose.
+- Docker.
 - Accès Internet pour télécharger les images et dépendances au premier build, puis accès à l’API SODA de la Ville de Chicago pour extraire les données.
 - Mémoire suffisante pour exécuter Spark en local.
 
@@ -65,7 +65,7 @@ Interfaces locales :
 
 Les valeurs de `.env.example` conviennent uniquement au lancement local. Les interfaces sont liées à `127.0.0.1`. Si un port est déjà utilisé, modifie la variable correspondante dans `.env` (`AIRFLOW_HOST_PORT`, `JUPYTER_HOST_PORT`, `RUSTFS_API_HOST_PORT` ou `RUSTFS_CONSOLE_HOST_PORT`), puis relance `docker compose up --build -d`.
 
-## Flux de données et contrôles
+## Flux de Données et Contrôles
 
 Bronze conserve les pages JSON reçues de l’API, leur manifeste et les données brutes en Parquet. Le premier quality gate vérifie notamment la présence des pages, colonnes et clés attendues ainsi que la cohérence des volumes.
 
@@ -90,7 +90,7 @@ docker compose exec airflow-scheduler python -m chicago_taxi.lake_admin check \
 docker compose exec airflow-scheduler python -m chicago_taxi.show_results
 ```
 
-## Stockage du data lake
+## Stockage du Data Lake
 
 ```text
 s3://chicago-taxi-lake/
